@@ -1,0 +1,26 @@
+# CLion setting
+.idea/
+
+# Build folders
+cmake-build-*/
+build/
+out/
+
+# Compiled object files
+*.o
+*.obj
+
+# Libraries
+*.so
+*.dylib
+*.dll
+*.a
+*.lib
+
+# Exe
+*.out
+*.exe
+*.app
+
+# System Files
+.DS_Store
