@@ -8,7 +8,7 @@
 #define CARTA_ALTEZZA   160.0f
 
 // Usiamo 'static' così la matrice di texture è accessibile SOLO in questo file (incapsulamento)
-static Texture2D carteTex[4][11];
+static Texture2D carteTex[N_SUITS][(N_CARD/N_SUITS)+1];
 static Texture2D retroTex;
 
 void RENDER_Init(int larghezza, int altezza, const char* titolo) {
@@ -50,9 +50,9 @@ void RENDER_Close(void) {
 
 void RENDER_DisegnaCarta(Card carta, Vector2 pos, float rotazione) {
     // Sicurezza sui limiti
-    if (!(carta.seme >= 0 && carta.seme < 4 && carta.val >= 1 && carta.val <= 10)) return;
+    if (!(carta.suit >= 0 && carta.suit < 4 && carta.val >= 1 && carta.val <= 10)) return;
 
-    Texture2D tex = carteTex[carta.seme][carta.val];
+    Texture2D tex = carteTex[carta.suit][carta.val];
 
     //Definiamo il rettangolo SORGENTE (la parte dell'immagine originale da usare)
     // Usiamo l'intera immagine originale.

@@ -6,14 +6,10 @@
 
 
 int main(void) {
-    // 1. Inizializzazione della logica di gioco
-    FILE *fp = fopen("carte.txt", "r");
-    if (!fp) return 1;
-    Deck mazzo_generale = leggiMazzo(fp);
-    fclose(fp);
+    // Initializing game logic
 
     //Game State
-    StatoGioco gs = StatoGiocoInit();
+    GameState gs = GameStateInit();
 
     //Distribuisco le carte
     mescola(mazzo_generale);
@@ -328,6 +324,6 @@ int main(void) {
     // 4. Pulizia risorse
     RENDER_Close();
     DECKfree(mazzo_generale);
-    StatoGiocoFree(&gs);
+    GameStateFree(&gs);
     return 0;
 }

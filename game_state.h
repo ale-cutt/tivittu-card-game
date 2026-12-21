@@ -6,53 +6,45 @@
 #define TIVITTU_GAME_STATE_H
 #include "decks.h"
 #include "raylib.h"
+#include "player.h"
+
+#define N_PLAYERS 2
 
 typedef struct {
-    // Hitbox dei mazzi di pesca e accumulo
-    Rectangle hitboxPescaG1;
-    Rectangle hitboxAccumuloG1;
-    Rectangle hitboxPescaG2;
-    Rectangle hitboxAccumuloG2;
+    // Hitbox for drawing and accumulation decks
+    Rectangle hitboxDraw[N_PLAYERS];
+    Rectangle hitboxAcc[N_PLAYERS];
 
-    //Hitbox delle carte temporanee per la decisione
-    Rectangle hitboxPescataG1;
-    Rectangle hitboxPescataG2;
+    //Hitbox for temporary cards to decide
+    Rectangle hitboxDrawn[N_PLAYERS];
 
-    //Hitbox dei mazzi per i semi
-    Rectangle hitboxBastoni;
-    Rectangle hitboxOro;
-    Rectangle hitboxSpade;
-    Rectangle hitboxCoppe;
+    //Hitbox of suits decks
+    Rectangle hitboxesSuits[N_SUITS];
 
 } t_hitboxes;
 
 typedef struct {
-    //Mazzi
-    Deck mazzo_pesca_g1, mazzo_accumulo_g1;
-    Deck mazzo_pesca_g2, mazzo_accumulo_g2;
-    Deck mazzi_seme[4];
+    //Players
+    Player players[N_PLAYERS];
 
-    //Carte in cima ai mazzi
-    Card topAccumuloG1, topAccumuloG2;
-    Card topPescataG1, topPescataG2;
-    Card topSemi[4];
+    //Decks for the suits
+    Deck completeDeck;
+    Deck suitsDeck[N_SUITS];
 
-    int pescataG1, pescataG2; //stato del turno
-    int turno_giocatore; //se =1 giocatore, =2 computer
-    int tivittuG1, tivittuG2;
-    int faseTivittuG1, faseTivittuG2;
+    //=0 if it's player 1 turn, 1 otherwise
+    int player_turn;
+
     float timerComputer;
     float timerTivittu;
-} StatoGioco;
+} GameState;
 
-StatoGioco StatoGiocoInit();
-void StatoGiocoFree(StatoGioco *g);
+GameState GameStateInit();
+void GameStateFree(GameState *g);
 
-void gestisciTurnoUmano(StatoGioco *g, t_hitboxes HitBoxes);
-void gestisciTurnoUmano2(StatoGioco *g, t_hitboxes HitBoxes);
-void gestisciTurnoComputer(StatoGioco *gs);
+void manageHumanTurn(GameState *g, int idx, t_hitboxes HitBoxes);
+void manageComputerTurn(GameState *gs);
 
-int accumuloCompatibile(Card card1, Card card2);
-int semeCompatibile(Card card, Card top_seme);
+int compatibleAcc(Card card1, Card card2);
+int compatibleSuit(Card card, Card top_suit);
 
 #endif //TIVITTU_GAME_STATE_H
