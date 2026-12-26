@@ -8,65 +8,69 @@ struct deck {
 };
 
 Deck DECKinit() {
-    Deck mazzo = malloc(sizeof(*mazzo));
-    mazzo->N = 0;
-    mazzo->vett = malloc(40*sizeof(Card));
-    return mazzo;
+    Deck deck = malloc(sizeof(*deck));
+    deck->N = 0;
+    deck->vett = malloc(N_CARD*sizeof(Card));
+    return deck;
 }
 
-void push(Deck mazzo, Card carta) {
-    if (mazzo->N<40) {
-        mazzo->vett[mazzo->N] = carta;
-        mazzo->N++;
+void fillDeck(Deck deck) {
+    Card card;
+    for (int i=0; i<N_SUITS;i++) {
+        for (int j =1; j<=N_CARD/N_SUITS;j++) {
+            card.suit = i;
+            card.val = j;
+            push(deck, card);
+        }
     }
 }
 
-Card pesca(Deck mazzo) {
-    if (DECKcount(mazzo)==0)
-        return (Card) {0, 0};
-    Card carta;
-    mazzo->N--;
-    carta = mazzo->vett[mazzo->N];
-    return carta;
-}
-
-void giraMazzo(Deck mazzo1, Deck mazzo2) {
-    Card carta;
-    while (mazzo1->N!=0) {
-        carta = pesca(mazzo1);
-        push(mazzo2, carta);
+void push(Deck deck, Card card) {
+    if (deck->N<N_CARD) {
+        deck->vett[deck->N] = card;
+        deck->N++;
     }
 }
 
-Deck leggiMazzo(FILE *fp) {
-    Deck mazzo = DECKinit();
-    Card carta;
-    for (int i=0;i<40;i++) {
-        fscanf(fp, "%d: %d", &carta.seme, &carta.val);
-        push(mazzo, carta);
-    }
-    return mazzo;
+Card draw(Deck deck) {
+    if (DECKcount(deck)==0)
+        return BLANK_CARD;
+    Card card;
+    deck->N--;
+    card = deck->vett[deck->N];
+    return card;
 }
 
-void mescola(Deck mazzo) {
+void reverseDeck(Deck deck1, Deck deck2) {
+    Card card;
+    while (deck1->N!=0) {
+        card = draw(deck1);
+        push(deck2, card);
+    }
+}
+
+
+void shuffle(Deck deck) {
     srand(time(NULL));
-    for (int i = mazzo->N - 1; i > 0; i--) {
+    for (int i = deck->N - 1; i > 0; i--) {
         int j = rand() % (i + 1);
-        Card temp = mazzo->vett[i];
-        mazzo->vett[i] = mazzo->vett[j];
-        mazzo->vett[j] = temp;
+        Card temp = deck->vett[i];
+        deck->vett[i] = deck->vett[j];
+        deck->vett[j] = temp;
     }
 }
 
-int DECKcount(Deck mazzo) {
-    return mazzo->N;
+int DECKcount(Deck deck) {
+    return deck->N;
 }
 
-void DECKfree(Deck mazzo) {
-    free(mazzo->vett);
-    free(mazzo);
+void DECKfree(Deck deck) {
+    free(deck->vett);
+    free(deck);
 }
 
-Card DECKtop(Deck mazzo) {
-    return mazzo->vett[mazzo->N-1];
+Card DECKtop(Deck deck) {
+    if (DECKcount(deck)==0)
+        return BLANK_CARD;
+    return deck->vett[deck->N-1];
 }

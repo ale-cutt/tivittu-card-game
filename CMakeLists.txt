@@ -22,7 +22,9 @@ add_executable(Tivittu main.c
         render.h
         game_state.c
         game_state.h
-        raygui.h)
+        raygui.h
+        player.c
+        player.h)
 
 # Collega Raylib al tuo eseguibile
 target_link_libraries(Tivittu PRIVATE raylib)

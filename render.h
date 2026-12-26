@@ -4,20 +4,23 @@
 #include "raylib.h"
 #include "decks.h"
 
+#define CARD_WIDTH 100.0f
+#define CARD_HEIGHT 160.0f
+
 typedef struct {
-    Card carta;
-    Vector2 posizione;
-    bool visibile;
+    Card card;
+    Vector2 pos;
+    bool visible;
 }CartaVisiva;
 
-// Inizializza Raylib e carica tutte le texture
-void RENDER_Init(int larghezza, int altezza, const char* titolo);
+// Initializes Raylib and loads all the textures
+void RENDER_Init(int width, int height, const char* title);
 
-// Scarica le texture e chiude la finestra
+//Unloads the texture and closes the window
 void RENDER_Close(void);
 
-// Funzioni helper per disegnare
-void RENDER_DisegnaCarta(Card carta, Vector2 pos, float rotazione);
-void RENDER_DisegnaRetro(Vector2 pos, float rotazione);
+//Helper functions to draw the card asset
+void RENDER_DrawCard(Card card, Vector2 pos, float rotation);
+void RENDER_DrawBack(Vector2 pos, float rotation);
 
 #endif //TIVITTU_RENDER_H

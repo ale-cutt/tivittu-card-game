@@ -5,433 +5,244 @@
 #include "game_state.h"
 
 
-int accumuloCompatibile(Card card1, Card card2) {
+int compatibleAcc(Card card1, Card card2) {
     if (card1.val == 0 || card2.val == 0) return 0;
     return card1.val == card2.val-1 || card1.val == card2.val+1;
 }
-int semeCompatibile(Card card, Card top_seme) {
-    if (card.seme == top_seme.seme && card.val == top_seme.val+1)
+int compatibleSuit(Card card, Card top_suit) {
+    if (card.val==0)
+        return 0;
+    if (top_suit.val==0) return (card.val==1); //empty deck
+    if (card.suit == top_suit.suit && card.val == top_suit.val+1)
         return 1;
     return 0;
 }
 
-StatoGioco StatoGiocoInit() {
-    StatoGioco game_state;
-    //Mazzi giocatori
-    game_state.mazzo_pesca_g1 = DECKinit();
-    game_state.mazzo_pesca_g2 = DECKinit();
-    game_state.mazzo_accumulo_g1 = DECKinit();
-    game_state.mazzo_accumulo_g2 = DECKinit();
+GameState GameStateInit() {
+    GameState game_state;
+    //Players
+    for (int i=0;i<N_PLAYERS;i++) {
+        game_state.players[i] = PlayerInit();
+    }
 
     //Mazzi semi
-    for (int i =0;i<4;i++) {
-        game_state.mazzi_seme[i] = DECKinit();
+    for (int i =0;i<N_SUITS;i++) {
+        game_state.suitsDeck[i] = DECKinit();
     }
 
-    // Variabili per ricordare l'ultima carta in cima ai mazzi di accumulo
-    // Impostiamo val=0 per indicare che il mazzo è vuoto all'inizio
-    for (int i=0;i<4;i++) {
-        game_state.topSemi[i] = (Card) {0, i};
-    }
+    //Complete deck
+    game_state.completeDeck = DECKinit();
+    fillDeck(game_state.completeDeck);
+    shuffle(game_state.completeDeck);
 
-    game_state.topPescataG1 = (Card) {0, 0};
-    game_state.topPescataG2 = (Card) {0, 0};
+    game_state.player_turn=0;
 
-    game_state.topAccumuloG1 = (Card) {0, 0};
-    game_state.topAccumuloG2 = (Card) {0, 0};
 
     //Variabili per le gestioni dei turni
-    game_state.pescataG1 = 0;
-    game_state.pescataG2 = 0;
-    game_state.tivittuG1 = 0;
-    game_state.tivittuG2 = 0;
-    game_state.faseTivittuG1 = 0;
-    game_state.faseTivittuG2 = 0;
-    game_state.turno_giocatore = 0;
     game_state.timerComputer = 0.0f;
     game_state.timerTivittu = 0.0f;
     return game_state;
 }
-void StatoGiocoFree(StatoGioco *g) {
-    DECKfree(g->mazzo_pesca_g1);
-    DECKfree(g->mazzo_pesca_g2);
-    DECKfree(g->mazzo_accumulo_g1);
-    DECKfree(g->mazzo_accumulo_g2);
+void GameStateFree(GameState *g) {
+    for (int i =0;i<N_PLAYERS;i++)
+        PlayerFree(g->players[i]);
     for (int i=0;i<4;i++)
-        DECKfree(g->mazzi_seme[i]);
+        DECKfree(g->suitsDeck[i]);
+    DECKfree(g->completeDeck);
 }
 
-void gestisciTurnoUmano(StatoGioco *g, t_hitboxes HitBoxes) {
-
+void manageHumanTurn(GameState *g, int idx, t_hitboxes HitBoxes) {
+    Player p1 = g->players[idx];
+    Player p2 = g->players[1-idx];
     Vector2 mousePos = GetMousePosition();
-    // Devo pescare
-    if (g->tivittuG1>0) {
-        g->timerTivittu += GetFrameTime(); // Accumula il tempo ad ogni frame
+    //Tivittu penalty
+    if (p1->tivittu>0) {
+        g->timerTivittu += GetFrameTime();
 
-        if (g->faseTivittuG1 == 0) {
+        if (p1->tivittuPhase == 0) {
             if (g->timerTivittu>0.8f) {
-                if (DECKcount(g->mazzo_pesca_g1) == 0 && DECKcount(g->mazzo_accumulo_g1) > 0) {
-                    giraMazzo(g->mazzo_accumulo_g1, g->mazzo_pesca_g1);
-                    g->topAccumuloG1 = (Card){0, 0};
+                if (DECKcount(p1->draw_deck) == 0 && DECKcount(p1->acc_deck) > 0) {
+                    reverseDeck(p1->acc_deck, p1->draw_deck);
                 }
 
-                if (DECKcount(g->mazzo_pesca_g1) > 0) {
-                    g->topPescataG1 = pesca(g->mazzo_pesca_g1); // Usa direttamente la tua variabile
-                    g->faseTivittuG1= 1;
+                if (DECKcount(p1->draw_deck) > 0) {
+                    p1->topDraw = draw(p1->draw_deck);
+                    p1->tivittuPhase= 1;
                     g->timerTivittu = 0.0f;
                 }
                 else {
-                    g->tivittuG1 = 0;
-                    g->turno_giocatore = 2;
+                    p1->tivittu=0;
+                    g->player_turn = 1-idx;
                     return;
                 }
             }
         }
-        else if (g->faseTivittuG1 == 1) {
+        else if (p1->tivittuPhase == 1) {
             if (g->timerTivittu >= 0.8f) {
-                push(g->mazzo_accumulo_g1, g->topPescataG1); // La inserisce nel mazzo accumulo
-                g->topAccumuloG1 = g->topPescataG1;
-                g->topPescataG1 = (Card){0, 0};              // Svuota la carta pescata
+                push(p1->acc_deck, p1->topDraw); //Insert in accumulation deck
+                p1->topDraw = BLANK_CARD;
 
-                g->faseTivittuG1 = 0;
+                p1->tivittuPhase = 0;
                 g->timerTivittu = 0.0f;
-                g->tivittuG1--;
+                p1->tivittu--;
 
-                if (g->tivittuG1 == 0) {
-                    g->turno_giocatore = 2;
+                if (p1->tivittu == 0) {
+                    g->player_turn = 1-idx;
                 }
             }
         }
         return;
     }
-    if (!g->pescataG1) {
-        //Pesco dal mazzo di pesca
-        if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxPescaG1) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            // Se il mazzo di pesca è vuoto ma l'accumulo ha carte, lo rigira
-            if (DECKcount(g->mazzo_pesca_g1) == 0 && DECKcount(g->mazzo_accumulo_g1) > 0) {
-                giraMazzo(g->mazzo_accumulo_g1, g->mazzo_pesca_g1);
-                g->topAccumuloG1 = (Card){0, 0}; // L'accumulo ora è vuoto
+    if (!p1->hasDrawn) {
+        //Drawing
+        if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxDraw[idx]) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            //Checking for tivittu
+            Card accTop  = DECKtop(p1->acc_deck);
+            bool accPlayable = (accTop.val!=0) && (compatibleSuit(accTop, DECKtop(g->suitsDeck[accTop.suit])) ||
+                compatibleAcc(accTop, DECKtop(p2->acc_deck)));
+
+            //Even though the card on the accumulation deck was playable you drew, tivittu penalty
+            if (accPlayable) {
+                p1->tivittu = 3;
+                p1->tivittuPhase = 0;
+                g->timerTivittu = 0.0f;
+                return;
+            }
+            // If drawing deck is empty but accumulation deck is not, reverse the deck
+            if (DECKcount(p1->draw_deck) == 0 && DECKcount(p1->acc_deck) > 0) {
+                reverseDeck(p1->acc_deck, p1->draw_deck);
             }
 
-            if (DECKcount(g->mazzo_pesca_g1) > 0) {
-                g->topPescataG1 = pesca(g->mazzo_pesca_g1);
-                g->pescataG1 = 1;
+            if (DECKcount(p1->draw_deck) > 0) {
+                p1->topDraw = draw(p1->draw_deck);
+                p1->hasDrawn=1;
             }
         }
-        else if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxAccumuloG1) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            if (DECKcount(g->mazzo_accumulo_g1) > 0) {
-                g->topPescataG1 = pesca(g->mazzo_accumulo_g1);
-                g->pescataG1 = 1;
-                g->topAccumuloG1 = DECKtop(g->mazzo_accumulo_g1);
+        else if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxAcc[idx]) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            if (DECKcount(p1->acc_deck) > 0) {
+                p1->topDraw = draw(p1->acc_deck);
+                p1->hasDrawn = 1;
             }
         }
     }
     else {
-        //Verifico quale mazzo ha la precedenza per il Tivittu
-        int scelta = -1, i;
-        for (i=0;i<4;i++) {
-            if (semeCompatibile(g->topAccumuloG1, g->topSemi[i]) || semeCompatibile(g->topPescataG1, g->topSemi[i])) {
-                scelta = i;
-                break;
-            }
-        }
+        //Verifying which deck has priority to check for tivittu
+        int choice = -1, i;
+        if (p1->topDraw.val!=0 &&
+            (compatibleSuit(p1->topDraw, DECKtop(g->suitsDeck[p1->topDraw.suit]))))
+            choice = p1->topDraw.suit;
 
-        if (scelta <0 && (accumuloCompatibile(g->topAccumuloG1, g->topAccumuloG2) || accumuloCompatibile(g->topPescataG1, g->topAccumuloG2))) {
-            scelta = 4;
-        }
+        else if (compatibleAcc(p1->topDraw, DECKtop(p2->acc_deck)))
+            choice = 4;
 
-        bool mosso = false;
+        bool moved = false; //if moved==true one extra turn is taken
 
-        //Inserisco nel mazzo avversario
-        if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxAccumuloG2) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            if (accumuloCompatibile(g->topPescataG1, g->topAccumuloG2)) {
-                g->topAccumuloG2 = g->topPescataG1;
-                push(g->mazzo_accumulo_g2, g->topPescataG1);
-                mosso = true;
-                if (scelta>=0 && scelta<4) { //andava messo in un mazzo dei semi
-                    g->tivittuG1 = 3;
-                }
-            }
-        }
-        //Inserisco nel mazzo dei bastoni
-        else if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxBastoni) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            if (semeCompatibile(g->topPescataG1, g->topSemi[bastoni])) {
-                g->topSemi[bastoni]= g->topPescataG1;
-                push(g->mazzi_seme[bastoni], g->topPescataG1);
-                mosso = true;
-            }
-        }
-        //Inserisco nel mazzo oro
-        else if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxOro) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            if (semeCompatibile(g->topPescataG1, g->topSemi[oro])) {
-                g->topSemi[oro]= g->topPescataG1;
-                push(g->mazzi_seme[oro], g->topPescataG1);
-                mosso = true;
-            }
-        }
-        //Inserisco nel mazzo coppe
-        else if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxCoppe) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            if (semeCompatibile(g->topPescataG1, g->topSemi[coppe])) {
-                g->topSemi[coppe] = g->topPescataG1;
-                push(g->mazzi_seme[coppe], g->topPescataG1);
-                mosso = true;
-            }
-        }
-        //Inserisco nel mazzo spade
-        else if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxSpade) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            if (semeCompatibile(g->topPescataG1, g->topSemi[spade])) {
-                g->topSemi[spade]= g->topPescataG1;
-                push(g->mazzi_seme[spade], g->topPescataG1);
-                mosso = true;
-            }
-        }
-        else if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxPescaG1) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            if (DECKcount(g->mazzo_accumulo_g1)>0 && DECKcount(g->mazzo_pesca_g1)==0) {
-                push(g->mazzo_accumulo_g1, g->topPescataG1);
-                g->topPescataG1 = (Card) {0,0};
-                giraMazzo(g->mazzo_accumulo_g1, g->mazzo_pesca_g1);
-                mosso = true;
-            }
-        }
-        if (mosso) {
-            g->topPescataG1 = (Card){0,0};
-            g->pescataG1 = 0; //Posso ripescare
-        }
-        //Posso solo inserire nel mio accumulo, finisce il turno
-        else if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxAccumuloG1) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            g->topAccumuloG1 = g->topPescataG1;
-            push(g->mazzo_accumulo_g1, g->topPescataG1);
-            g->topPescataG1 = (Card){0,0};
-            g->pescataG1 = 0;
-            if (scelta>=0) { //andava messa in un mazzo di semi o nel mazzo avversario
-                g->tivittuG1=3;
-            }
-            else
-                g->turno_giocatore = 2; //finisce il turno
-        }
-    }
-}
-
-void gestisciTurnoUmano2(StatoGioco *g, t_hitboxes HitBoxes) {
-
-    Vector2 mousePos = GetMousePosition();
-    // Devo pescare
-    if (g->tivittuG2>0) {
-        g->timerTivittu += GetFrameTime(); // Accumula il tempo ad ogni frame
-
-        if (g->faseTivittuG2 == 0) {
-            if (g->timerTivittu>0.8f) {
-                if (DECKcount(g->mazzo_pesca_g2) == 0 && DECKcount(g->mazzo_accumulo_g2) > 0) {
-                    giraMazzo(g->mazzo_accumulo_g2, g->mazzo_pesca_g2);
-                    g->topAccumuloG2 = (Card){0, 0};
-                }
-
-                if (DECKcount(g->mazzo_pesca_g2) > 0) {
-                    g->topPescataG2 = pesca(g->mazzo_pesca_g2); // Usa direttamente la tua variabile
-                    g->faseTivittuG2= 1;
+        //Insert in opponent's accumulation deck
+        if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxAcc[1-idx]) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            if (compatibleAcc(p1->topDraw, DECKtop(p2->acc_deck))) {
+                push(p2->acc_deck, p1->topDraw);
+                moved = true;
+                if (choice>=0 && choice<N_SUITS) { //It had to be inserted in one of the suits decks
+                    p1->tivittu = 3;
+                    p1->tivittuPhase = 0;
                     g->timerTivittu = 0.0f;
                 }
-                else {
-                    g->tivittuG2 = 0;
-                    g->turno_giocatore = 1;
-                    return;
+            }
+        }
+        //Insert only in the correct suits deck, don't check the other hitboxes
+        else if (p1->topDraw.val !=0 && CheckCollisionPointRec(mousePos, HitBoxes.hitboxesSuits[p1->topDraw.suit]) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            int s = p1->topDraw.suit;
+            if (compatibleSuit(p1->topDraw, DECKtop(g->suitsDeck[s]))) {
+                push(g->suitsDeck[s], p1->topDraw);
+                moved = true;
+            }
+        }
+
+            if (moved) {
+                p1->topDraw = BLANK_CARD;
+                p1->hasDrawn = 0;
+            }
+            //I can only insert in my own accumulation deck, my turn is finished
+            else if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxAcc[idx]) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+                push(p1->acc_deck, p1->topDraw);
+                p1->topDraw = BLANK_CARD;
+                p1->hasDrawn = 0;
+                if (choice>=0) { //Suits decks or opponent's accumulation deck had priority, tivittu penalty
+                    p1->tivittu=3;
+                    p1->tivittuPhase =0;
+                    g->timerTivittu = 0.0f;
                 }
-            }
-        }
-        else if (g->faseTivittuG2 == 1) {
-            if (g->timerTivittu >= 0.8f) {
-                push(g->mazzo_accumulo_g2, g->topPescataG2); // La inserisce nel mazzo accumulo
-                g->topAccumuloG2 = g->topPescataG2;
-                g->topPescataG2 = (Card){0, 0};              // Svuota la carta pescata
-
-                g->faseTivittuG2 = 0;
-                g->timerTivittu = 0.0f;
-                g->tivittuG2--;
-
-                if (g->tivittuG2 == 0) {
-                    g->turno_giocatore = 2;
-                }
-            }
-        }
-        return;
-    }
-    if (!g->pescataG2) {
-        //Pesco dal mazzo di pesca
-        if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxPescaG2) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            // Se il mazzo di pesca è vuoto ma l'accumulo ha carte, lo rigira
-            if (DECKcount(g->mazzo_pesca_g2) == 0 && DECKcount(g->mazzo_accumulo_g2) > 0) {
-                giraMazzo(g->mazzo_accumulo_g2, g->mazzo_pesca_g2);
-                g->topAccumuloG2 = (Card){0, 0}; // L'accumulo ora è vuoto
-            }
-
-            if (DECKcount(g->mazzo_pesca_g2) > 0) {
-                g->topPescataG2 = pesca(g->mazzo_pesca_g2);
-                g->pescataG2 = 1;
-            }
-        }
-        else if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxAccumuloG2) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            if (DECKcount(g->mazzo_accumulo_g2) > 0) {
-                g->topPescataG2 = pesca(g->mazzo_accumulo_g2);
-                g->pescataG2 = 1;
-                g->topAccumuloG2 = DECKtop(g->mazzo_accumulo_g2);
+                else
+                    g->player_turn = 1-idx;
             }
         }
     }
-    else {
-        //Verifico quale mazzo ha la precedenza per il Tivittu
-        int scelta = -1, i;
-        for (i=0;i<4;i++) {
-            if (semeCompatibile(g->topAccumuloG2, g->topSemi[i]) || semeCompatibile(g->topPescataG2, g->topSemi[i])) {
-                scelta = i;
-                break;
-            }
-        }
 
-        if (scelta <0 && (accumuloCompatibile(g->topAccumuloG2, g->topAccumuloG1) || accumuloCompatibile(g->topPescataG2, g->topAccumuloG1))) {
-            scelta = 4;
-        }
-
-        bool mosso = false;
-
-        //Inserisco nel mazzo avversario
-        if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxAccumuloG1) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            if (accumuloCompatibile(g->topPescataG2, g->topAccumuloG1)) {
-                g->topAccumuloG1 = g->topPescataG2;
-                push(g->mazzo_accumulo_g1, g->topPescataG2);
-                mosso = true;
-                if (scelta>=0 && scelta<4) { //andava messo in un mazzo dei semi
-                    g->tivittuG2 = 3;
-                }
-            }
-        }
-        //Inserisco nel mazzo dei bastoni
-        else if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxBastoni) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            if (semeCompatibile(g->topPescataG2, g->topSemi[bastoni])) {
-                g->topSemi[bastoni]= g->topPescataG2;
-                push(g->mazzi_seme[bastoni], g->topPescataG2);
-                mosso = true;
-            }
-        }
-        //Inserisco nel mazzo oro
-        else if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxOro) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            if (semeCompatibile(g->topPescataG2, g->topSemi[oro])) {
-                g->topSemi[oro]= g->topPescataG2;
-                push(g->mazzi_seme[oro], g->topPescataG2);
-                mosso = true;
-            }
-        }
-        //Inserisco nel mazzo coppe
-        else if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxCoppe) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            if (semeCompatibile(g->topPescataG2, g->topSemi[coppe])) {
-                g->topSemi[coppe] = g->topPescataG2;
-                push(g->mazzi_seme[coppe], g->topPescataG2);
-                mosso = true;
-            }
-        }
-        //Inserisco nel mazzo spade
-        else if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxSpade) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            if (semeCompatibile(g->topPescataG2, g->topSemi[spade])) {
-                g->topSemi[spade]= g->topPescataG2;
-                push(g->mazzi_seme[spade], g->topPescataG2);
-                mosso = true;
-            }
-        }
-        else if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxPescaG2) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            if (DECKcount(g->mazzo_accumulo_g2)>0 && DECKcount(g->mazzo_pesca_g2)==0) {
-                push(g->mazzo_accumulo_g2, g->topPescataG2);
-                g->topPescataG2 = (Card) {0,0};
-                giraMazzo(g->mazzo_accumulo_g2, g->mazzo_pesca_g2);
-                mosso = true;
-            }
-        }
-        if (mosso) {
-            g->topPescataG2 = (Card){0,0};
-            g->pescataG2 = 0; //Posso ripescare
-        }
-        //Posso solo inserire nel mio accumulo, finisce il turno
-        else if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxAccumuloG2) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            g->topAccumuloG2 = g->topPescataG2;
-            push(g->mazzo_accumulo_g2, g->topPescataG2);
-            g->topPescataG2 = (Card){0,0};
-            g->pescataG2 = 0;
-            if (scelta>=0) { //andava messa in un mazzo di semi o nel mazzo avversario
-                g->tivittuG2=3;
-            }
-            else
-                g->turno_giocatore = 1; //finisce il turno
-        }
-    }
-}
-
-void gestisciTurnoComputer(StatoGioco *gs) {
+void manageComputerTurn(GameState *gs){
     int i;
-    int scelta; //memorizzo dove mettere la carta di accumulo se e' possibile utilizzarla, altrimenti devo pescare dal mazzo di pesca
+    int choice; //If I can use the card on top of the accumulation deck I memorize where I can insert it, otherwise I draw
+    Player cp = gs->players[1];
+    Player human = gs->players[0];
+    //PHASE 1: drawing phase
+    if (cp->hasDrawn==0) {
+        //Verifying if I can use the accumulation deck top card
+        Card topAcc = DECKtop(cp->acc_deck);
+        bool accPlayable = (topAcc.val!=0) && (compatibleSuit(topAcc, DECKtop(gs->suitsDeck[topAcc.suit])) ||
+        compatibleAcc(topAcc, DECKtop(human->acc_deck)));
 
-    //FASE 1: fase di pesca
-    if (gs->pescataG2==0) {
-        //Verifico se posso usare l'accumulo
-        scelta = -1;
-        for (i=0;i<4;i++) {
-            if (semeCompatibile(gs->topAccumuloG2, gs->topSemi[i])) {
-                scelta = i;
-                break;
-            }
-        }
-        //Se con la carta di accumulo posso fare push sui semi o sull'accumulo avversario la pesco
-        if (scelta>=0 || accumuloCompatibile(gs->topAccumuloG2, gs->topAccumuloG1)) {
-            gs->topPescataG2 = pesca(gs->mazzo_accumulo_g2);
-            if (DECKcount(gs->mazzo_accumulo_g2)>0)
-                gs->topAccumuloG2 = DECKtop(gs->mazzo_accumulo_g2);
-            else
-                gs->topAccumuloG2 = (Card){0,0};
-        }
-        //altrimenti pesco dal mazzo di pesca
+        if (accPlayable)
+            cp->topDraw = draw(cp->acc_deck);
+        //Otherwise I draw
         else {
-            if (DECKcount(gs->mazzo_pesca_g2)==0 && DECKcount(gs->mazzo_accumulo_g2)>0) {
-                giraMazzo(gs->mazzo_accumulo_g2, gs->mazzo_pesca_g2);
-                gs->topAccumuloG2 = (Card){0, 0};
-            }
+            if (DECKcount(cp->draw_deck)==0 && DECKcount(cp->acc_deck)>0)
+                reverseDeck(cp->acc_deck, cp->draw_deck);
 
-            if (DECKcount(gs->mazzo_pesca_g2)>0)
-                gs->topPescataG2 = pesca(gs->mazzo_pesca_g2);
+            if (DECKcount(cp->draw_deck)>0)
+                cp->topDraw = draw(cp->draw_deck);
         }
-        gs->pescataG2=1;
+        if (cp->topDraw.val!=0)
+            cp->hasDrawn = 1;
     }
-    //FASE 2: piazzo la carta
+    //PHASE 2: play the card
     else {
-        scelta = -1;
+        choice = -1;
 
-        // Cerca se può metterla in uno dei semi
-        for (i = 0; i < 4; i++) {
-            if (semeCompatibile(gs->topPescataG2, gs->topSemi[i])) {
-                scelta = i;
-                break;
-            }
+        // Look for the suits
+        if (cp->topDraw.val!=0 && compatibleSuit(cp->topDraw, DECKtop(gs->suitsDeck[cp->topDraw.suit])))
+            choice = cp->topDraw.suit;
+        else if (cp->topDraw.val!=0 && compatibleAcc(cp->topDraw, DECKtop(human->acc_deck))) {
+            choice = 4;
         }
 
-        if (scelta >= 0) {
-            push(gs->mazzi_seme[scelta], gs->topPescataG2);
-            gs->topSemi[scelta] = gs->topPescataG2;
-            gs->topPescataG2 = (Card){0, 0};
-            gs->pescataG2 = 0; // Ha piazzato, può ripescare! (Fase 1)
+        if (choice >= 0 && choice <N_SUITS) {
+            push(gs->suitsDeck[choice], cp->topDraw);
         }
-        else if (accumuloCompatibile(gs->topPescataG2, gs->topAccumuloG1)) {
-            push(gs->mazzo_accumulo_g1, gs->topPescataG2);
-            gs->topAccumuloG1 = gs->topPescataG2;
-            gs->topPescataG2 = (Card){0, 0};
-            gs->pescataG2 = 0; // Ha piazzato, può ripescare! (Fase 1)
+        else if (compatibleAcc(cp->topDraw, DECKtop(human->acc_deck))) {
+            push(human->acc_deck, cp->topDraw);
         }
         else {
-            // Non può fare nulla, la mette nel suo accumulo e PASSA IL TURNO
-            push(gs->mazzo_accumulo_g2, gs->topPescataG2);
-            gs->topAccumuloG2 = gs->topPescataG2;
-            gs->topPescataG2 = (Card){0, 0};
-            gs->pescataG2 = 0;
-            gs->turno_giocatore = 1; // Fine turno, tocca a te
+            //Can't do anything else, play it in its own accumulation deck and pass the turn
+            push(cp->acc_deck, cp->topDraw);
+            gs->player_turn = 0; // End of the computer's turn
         }
+        cp->topDraw = BLANK_CARD;
+        cp->hasDrawn = 0;
     }
 }
 
-StatoGioco NuovaPartita() {
+GameState NewGame(GameState *g, int starting_idx) {
+    if (g!=NULL)
+        GameStateFree(g);
+    GameState new_g = GameStateInit();
 
+    //Dealing the cards
+    Card card;
+    while (DECKcount(new_g.completeDeck)>0) {
+        card = draw(new_g.completeDeck);
+        push(new_g.players[starting_idx]->draw_deck, card);
+        card = draw(new_g.completeDeck);
+        push(new_g.players[1-starting_idx]->draw_deck, card);
+    }
+    new_g.player_turn = starting_idx;
+    return new_g;
 }
