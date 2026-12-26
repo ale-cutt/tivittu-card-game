@@ -284,7 +284,7 @@ int main(void) {
                             }
                             case ENG: {
                                 switch (game_mode) {
-                                    case MODE_SINGLEPLAYER: {textWin = "The computer won! (Skill Issue bro, losing against a bot...)"; break;}
+                                    case MODE_SINGLEPLAYER: {textWin = "The computer won! (Skill Issue bro, losing against a bot, c'mon...)"; break;}
                                     case MODE_MULTIPLAYER: {textWin = "Player 2 won!"; break;}
                                     default: break;
                                 }
