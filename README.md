@@ -17,9 +17,9 @@ A desktop implementation of **Tivittu**, a traditional Sicilian shedding card ga
 ## Engineering & Architectural Highlights
 
 * **Modular Architecture & Separation of Concerns:** The codebase is decoupled into distinct logical layers—deck/card primitives (`decks`), rule validation and state transitions (`game_state`), and immediate-mode graphics/hitbox handling (`render`).
-* **Deterministic Finite State Machine (FSM):** Turn flow, player inputs, card accumulation rules, and computer responses are driven by a central `StatoGioco` structure, preventing invalid state transitions.
-* **Manual Memory Management:** Dynamic data structures (decks, hands, and table piles) are explicitly allocated and freed (`StatoGiocoFree`) with deterministic ownership rules to prevent memory leaks and dangling pointers.
-* **Heuristic CPU Opponent:** Implements an automated opponent (`gestisciTurnoComputer`) capable of evaluating valid suit/accumulation plays based on current table constraints.
+* **Deterministic Finite State Machine (FSM):** Turn flow, player inputs, card accumulation rules, and computer responses are driven by a central `GameState` structure, preventing invalid state transitions.
+* **Manual Memory Management:** Dynamic data structures (decks, hands, and table piles) are explicitly allocated and freed (`GameStateFree`) with deterministic ownership rules to prevent memory leaks and dangling pointers.
+* **Heuristic CPU Opponent:** Implements an automated opponent (`manageComputerTurn`) capable of evaluating valid suit/accumulation plays based on current table constraints.
 
 ---
 
@@ -31,9 +31,9 @@ Tivittu/
 ├── main.c                  # Application entry point & main game loop
 ├── decks.h / decks.c       # Card representations, deck initialization, and shuffling
 ├── game_state.h / .c       # Core state machine, rule validation, turn logic & CPU AI
+├── player.h / .c           # Using a semi-object oriented paradigm, encapsulating players in one object
 ├── render.h / render.c     # Raylib rendering pipeline, asset loading & UI hitboxes
 ├── raygui.h                # Single-header immediate-mode GUI library
-├── carte.txt               # Card metadata / deck definitions
 └── assets/
     └── Carte_Siciliane/    # Card textures and back-cover sprite
 ```
