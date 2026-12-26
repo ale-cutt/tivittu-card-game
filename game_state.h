@@ -47,4 +47,6 @@ void manageComputerTurn(GameState *gs);
 int compatibleAcc(Card card1, Card card2);
 int compatibleSuit(Card card, Card top_suit);
 
+GameState NewGame(GameState *g, int starting_idx);
+
 #endif //TIVITTU_GAME_STATE_H

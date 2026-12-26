@@ -4,326 +4,332 @@
 
 #include "raygui.h"
 
+#define SCREEN_WIDTH 1200
+#define SCREEN_HEIGHT 800
+
+#define CARDS_X_POS 600
+#define DRAWN_X_POS 750
+
+#define P1_DRAW_Y_POS 650
+#define P1_ACC_Y_POS 550
+#define P1_DRAWN_Y_POS 650
+
+#define P2_DRAW_Y_POS 150
+#define P2_ACC_Y_POS 250
+#define P2_DRAWN_Y_POS 150
+
+#define SUITS_X_POS 120
+
+#define COPPE_Y_POS 130
+#define ORO_Y_POS 310
+#define BASTONI_Y_POS 490
+#define SPADE_Y_POS 670
+
+typedef enum {SCREEN_MENU, SCREEN_PLAYING, SCREEN_GAMEOVER, SCREEN_SETTINGS } AppScreen;
+typedef enum {MODE_SINGLEPLAYER, MODE_MULTIPLAYER} GameMode;
+typedef enum {ENG, ITA} Language;
+
 
 int main(void) {
     // Initializing game logic
 
     //Game State
-    GameState gs = GameStateInit();
+    GameState gs = NewGame(NULL, 0);
 
-    //Distribuisco le carte
-    mescola(mazzo_generale);
-    Card carta;
-    while (DECKcount(mazzo_generale)!=0) {
-        carta = pesca(mazzo_generale);
-        push(gs.mazzo_pesca_g2, carta);
-        carta = pesca(mazzo_generale);
-        push(gs.mazzo_pesca_g1, carta);
-    }
+    //Raylib initialization
+    RENDER_Init(SCREEN_WIDTH, SCREEN_HEIGHT, "Tivittu");
 
-    //Inizializzazione di Raylib
-    RENDER_Init(1200, 800, "Tivittu");
+    int winner = 0;
 
-    bool inMenu = true, finePartita = false, inGioco = false, giocatoreSingolo = false, multiGiocatore = false, impostazioni = false;
-    gs.turno_giocatore = 1; //1->Umano, 2->Computer
-    int vincitore = 0;
+    // Player 1 (index 0, bottom of the screen) and Player 2 (index 1, top of the screen)
+    Vector2 posDraw[N_PLAYERS] = {{ CARDS_X_POS, P1_DRAW_Y_POS }, { CARDS_X_POS, P2_DRAW_Y_POS}};
+    Vector2 posAcc[N_PLAYERS] = {{ CARDS_X_POS, P1_ACC_Y_POS }, { CARDS_X_POS, P2_ACC_Y_POS }};
+    Vector2 posDrawn[N_PLAYERS] = {{DRAWN_X_POS, P1_DRAWN_Y_POS}, {DRAWN_X_POS, P2_DRAWN_Y_POS}};
 
-    // Giocatore 1 (In basso)
-    Vector2 posPescaG1 = { 600, 650 };
-    Vector2 posAccumuloG1 = { 600, 550 };
-    Vector2 posPescataG1 = {750, 650};
-
-    // Giocatore 2 (In alto)
-    Vector2 posPescaG2 = { 600, 150 };
-    Vector2 posAccumuloG2 = { 600, 250 };
-    Vector2 posPescataG2 = {750, 150};
-
-    // Mazzi dei Semi (Colonna a sinistra)
-    Vector2 posSemeOro     = { 120, 130 };
-    Vector2 posSemeBastoni = { 120, 310 };
-    Vector2 posSemeCoppe   = { 120, 490 };
-    Vector2 posSemeSpade   = { 120, 670 };
+    // Suits decks positions
+    Vector2 posSuits[N_SUITS] = {{ SUITS_X_POS, COPPE_Y_POS }, { SUITS_X_POS, ORO_Y_POS},
+        { SUITS_X_POS, BASTONI_Y_POS }, { SUITS_X_POS, SPADE_Y_POS}};
 
 
     t_hitboxes HitBoxes;
 
     //DEFINISCO LE HITBOX
 
-            // Hitbox dei mazzi di pesca e accumulo
-            HitBoxes.hitboxPescaG1 = (Rectangle) {
-                posPescaG1.x - 80.0f,
-                posPescaG1.y - 50.0f,
-                160.0f,
-                100.0f
-            };
-            HitBoxes.hitboxAccumuloG1 = (Rectangle) {
-                posAccumuloG1.x-80.0f,
-                posAccumuloG1.y-50.0f,
-                160.0f,
-                100.0f
-            };
-            HitBoxes.hitboxPescaG2 = (Rectangle) {
-                posPescaG2.x-80.0f,
-                posPescaG2.y-50.0f,
-                160.0f,
-                100.0f};
-            HitBoxes.hitboxAccumuloG2 = (Rectangle) {
-                posAccumuloG2.x-80.0f,
-                posAccumuloG2.y-50.0f,
-                160.0f,
-                100.0f
-            };
+    // Hitbox for drawing and accumulation decks
 
-            //Hitbox delle carte temporanee per la decisione
-            HitBoxes. hitboxPescataG1 = (Rectangle) {
-                posPescataG1.x-50.0f,
-                posPescataG1.y-80.0f,
-                100.0f,
-                160.0f
-            };
+    for (int i=0;i<N_PLAYERS;i++) {
+        HitBoxes.hitboxDraw[i] = (Rectangle){
+            posDraw[i].x - CARD_HEIGHT/2.0,
+            posDraw[i].y - CARD_WIDTH/2.0,
+            CARD_HEIGHT,
+            CARD_WIDTH
+        };
 
-            HitBoxes.hitboxPescataG2 = (Rectangle) {
-                posPescataG2.x-50.0f,
-                posPescataG2.y-80.0f,
-                100.0f,
-                160.0f
-            };
+        HitBoxes.hitboxAcc[i] = (Rectangle){
+            posAcc[i].x - CARD_HEIGHT/2.0,
+            posAcc[i].y - CARD_WIDTH/2.0,
+            CARD_HEIGHT,
+            CARD_WIDTH
+        };
 
-            //Hitbox dei mazzi per i semi
-            HitBoxes.hitboxBastoni = (Rectangle) {
-                posSemeBastoni.x-50.0f,
-                posSemeBastoni.y-80.0f,
-                100.0f,
-                160.0f
-            };
-            HitBoxes.hitboxOro = (Rectangle) {
-                posSemeOro.x-50.0f,
-                posSemeOro.y-80.0f,
-                100.0f,
-                160.0f
-            };
-            HitBoxes.hitboxSpade = (Rectangle) {
-                posSemeSpade.x-50.0f,
-                posSemeSpade.y-80.0f,
-                100.0f,
-                160.0f
-            };
-            HitBoxes.hitboxCoppe = (Rectangle) {
-                posSemeCoppe.x-50.0f,
-                posSemeCoppe.y-80.0f,
-                100.0f,
-                160.0f
-            };
+        HitBoxes.hitboxDrawn[i] = (Rectangle){
+            posDrawn[i].x - CARD_WIDTH/2.0,
+            posDrawn[i].y - CARD_HEIGHT/2.0,
+            CARD_WIDTH,
+            CARD_HEIGHT
+        };
+    }
 
+    //HitBoxes for suits decks
+    for (int i =0;i<N_SUITS;i++) {
+        HitBoxes.hitboxesSuits[i] = (Rectangle){
+            posSuits[i].x - CARD_WIDTH/2.0,
+                posSuits[i].y - CARD_HEIGHT/2.0,
+                CARD_WIDTH,
+                CARD_HEIGHT
+            };
+    }
+
+    AppScreen app_screen = SCREEN_MENU;
+    GameMode game_mode = MODE_SINGLEPLAYER;
+    Language language = ITA;
+
+    bool shouldExit = false;
     //Game Loop
-    while (!WindowShouldClose()) {
-        //FASE DI LOGICA
-        if (!inGioco) {
-        }
-        else if (inGioco) {
-            const char* textWin;
-            int textFontSize = 40, textWinWidth;
+    while (!WindowShouldClose() && !shouldExit) {
+        //===== LOGIC PHASE =====
+        switch (app_screen) {
+            case SCREEN_PLAYING: {
+                const char* textWin;
+                int textFontSize = 40, textWinWidth;
 
-            if (DECKcount(gs.mazzo_pesca_g1)==0 && DECKcount(gs.mazzo_accumulo_g1)==0 && gs.topPescataG1.val==0) {
-                vincitore =1;
-                finePartita = true;
-            }
-            if (DECKcount(gs.mazzo_pesca_g2)==0 && DECKcount(gs.mazzo_accumulo_g2)==0 && gs.topPescataG2.val==0) {
-                vincitore =2;
-                finePartita = true;
-            }
-
-            //TURNO GIOCATORE 1
-            if (gs.turno_giocatore==1) {
-                gestisciTurnoUmano(&gs, HitBoxes);
-            }
-            if (gs.turno_giocatore==2 && giocatoreSingolo) {
-                gs.timerComputer += GetFrameTime(); // Accumula il tempo trascorso (in secondi)
-
-                if (gs.timerComputer >= 0.85f) {     // Quando è passato tot tempo
-                    gestisciTurnoComputer(&gs);     // ...fai muovere il computer
-                    gs.timerComputer = 0.0f;        // Reset del timer
+                for (int i=0;i<N_PLAYERS;i++) {
+                    if (DECKcount(gs.players[i]->draw_deck)==0 && DECKcount(gs.players[i]->acc_deck)==0 && gs.players[i]->topDraw.val==0) {
+                        winner = i;
+                        app_screen = SCREEN_GAMEOVER;
+                    }
                 }
+
+                //PLAYER1's TURN
+                if (gs.player_turn==0) {
+                    manageHumanTurn(&gs,0, HitBoxes);
+                }
+                //PLAYER2's TURN
+                else if (gs.player_turn==1) {
+
+                    switch (game_mode) {
+                        case MODE_SINGLEPLAYER: {
+                            gs.timerComputer += GetFrameTime(); // Accumula il tempo trascorso (in secondi)
+
+                            if (gs.timerComputer >= 0.85f) {     // Quando è passato tot tempo
+                                manageComputerTurn(&gs);     // ...fai muovere il computer
+                                gs.timerComputer = 0.0f;        // Reset del timer
+                            }
+                            break;
+                        }
+                        case MODE_MULTIPLAYER: {
+                            manageHumanTurn(&gs,1, HitBoxes);
+                            break;
+                        }
+                        default:
+                            break;
+                    }
+
+                }
+                break;
             }
-            if (gs.turno_giocatore==2 && multiGiocatore) {
-                gestisciTurnoUmano2(&gs, HitBoxes);
-            }
+            case SCREEN_SETTINGS:{break;}
+            case SCREEN_GAMEOVER:{break;}
+            case SCREEN_MENU:{break;}
+            default: break;
         }
 
-        // --- GRAFICA (RENDER) ---
+        //===== RENDER PHASE =====
         BeginDrawing();
         ClearBackground(DARKGREEN); // Tavolo da gioco verde
-        if (inMenu) {
-            const char* titolo  = "Tivittu!";
-            int fontSizeTitolo = 40, titoloWidth = MeasureText(titolo, fontSizeTitolo);
-            DrawText(titolo, 600-(titoloWidth/2.0f), 100, fontSizeTitolo, WHITE);
+        switch (app_screen) {
+            case SCREEN_MENU: {
+                const char* title  = "Tivittu!";
+                int fontSizeTitle = 40, titleWidth = MeasureText(title, fontSizeTitle);
+                DrawText(title, 600-(titleWidth/2.0f), 100, fontSizeTitle, WHITE);
 
-            GuiSetStyle(DEFAULT, TEXT_SIZE,22);
+                GuiSetStyle(DEFAULT, TEXT_SIZE,22);
 
-            GuiSetStyle(BUTTON, BASE_COLOR_NORMAL, ColorToInt(RED));
-            GuiSetStyle(BUTTON, BASE_COLOR_FOCUSED, ColorToInt(MAROON)); // Colore al passaggio del mouse
-            GuiSetStyle(BUTTON, TEXT_COLOR_NORMAL, ColorToInt(WHITE));
-            if (GuiButton((Rectangle){ 450, 350, 300, 60 }, "Giocatore Singolo")) {
-                //Inizia il gioco in giocatore singolo
-                inMenu = false;
-                inGioco = true;
-                giocatoreSingolo = true;
-            }
-
-            GuiSetStyle(BUTTON, BASE_COLOR_NORMAL, ColorToInt(YELLOW));
-            GuiSetStyle(BUTTON, BASE_COLOR_FOCUSED, ColorToInt(GOLD)); // Colore al passaggio del mouse
-            GuiSetStyle(BUTTON, TEXT_COLOR_NORMAL, ColorToInt(BLACK));
-            if (GuiButton((Rectangle){ 450, 430, 300, 60 }, "Multigiocatore")) {
-                //Inizia il gioco in multigiocatore
-                inMenu = false;
-                inGioco = true;
-                multiGiocatore = true;
-            }
-
-            GuiSetStyle(BUTTON, BASE_COLOR_NORMAL, ColorToInt(LIME));
-            GuiSetStyle(BUTTON, BASE_COLOR_FOCUSED, ColorToInt(DARKGREEN)); // Colore al passaggio del mouse
-            GuiSetStyle(BUTTON, TEXT_COLOR_NORMAL, ColorToInt(BLACK));
-            if (GuiButton((Rectangle){ 450, 510, 300, 60 }, "Impostazioni")) {
-                // Impostazioni
-                impostazioni = true;
-            }
-        }
-
-        else if (inGioco){
-            // --- DISEGNO GIOCATORE 1 ---
-            // Disegna mazzo pesca G1 (se ci sono ancora carte)
-            if (DECKcount(gs.mazzo_pesca_g1) > 0) {
-                RENDER_DisegnaRetro(posPescaG1, 90.0f);
-            }
-            // Disegna carta in cima all'accumulo G1 (se il valore è diverso da 0)
-            if (gs.topAccumuloG1.val != 0) {
-                RENDER_DisegnaCarta(gs.topAccumuloG1, posAccumuloG1, 90.0f);
-            }
-            if (gs.topPescataG1.val!=0) {
-                RENDER_DisegnaCarta(gs.topPescataG1, posPescataG1, 0.0f);
-            }
-
-            // --- DISEGNO GIOCATORE 2 ---
-            if (DECKcount(gs.mazzo_pesca_g2) > 0) {
-                RENDER_DisegnaRetro(posPescaG2, 90.0f);
-            }
-            if (gs.topAccumuloG2.val != 0) {
-                RENDER_DisegnaCarta(gs.topAccumuloG2, posAccumuloG2, 90.0f);
-            }
-            if (gs.topPescataG2.val!=0) {
-                RENDER_DisegnaCarta(gs.topPescataG2, posPescataG2, 0.0f);
-            }
-
-            // --- DISEGNO MAZZI DEI SEMI (A sinistra) ---
-            // Disegniamo dei "segnaposto" per far capire dove andranno le carte
-            int fontSize = 18, textWidth;
-            const char* testo;
-            DrawRectangleLines(posSemeOro.x - 50.0f, posSemeOro.y - 80.0f,    100.0f, 160.0f, Fade(WHITE, 0.3f));
-            if (DECKcount(gs.mazzi_seme[oro])==0) {
-                testo = "Oro";
-                textWidth = MeasureText(testo, fontSize);
-                DrawText(testo, posSemeOro.x-(textWidth/2.0f), posSemeOro.y-(fontSize/2.0f), fontSize, WHITE);
-            }
-            DrawRectangleLines(posSemeBastoni.x - 50.0f, posSemeBastoni.y - 80.0f, 100.0f, 160.0f, Fade(WHITE, 0.3f));
-            if (DECKcount(gs.mazzi_seme[bastoni])==0) {
-                testo = "Bastoni";
-                textWidth = MeasureText(testo, fontSize);
-                DrawText(testo, posSemeBastoni.x-(textWidth/2.0f), posSemeBastoni.y-(fontSize/2.0f), fontSize, WHITE);
-            }
-            DrawRectangleLines(posSemeCoppe.x - 50.0f, posSemeCoppe.y - 80.0f, 100.0f, 160.0f, Fade(WHITE, 0.3f));
-            if (DECKcount(gs.mazzi_seme[coppe])==0) {
-                testo = "Coppe";
-                textWidth = MeasureText(testo, fontSize);
-                DrawText(testo, posSemeCoppe.x-(textWidth/2.0f), posSemeCoppe.y-(fontSize/2.0f), fontSize, WHITE);
-            }
-            DrawRectangleLines(posSemeSpade.x - 50.0f, posSemeSpade.y - 80.0f, 100.0f, 160.0f, Fade(WHITE, 0.3f));
-            if (DECKcount(gs.mazzi_seme[spade])==0) {
-                testo = "Spade";
-                textWidth = MeasureText(testo, fontSize);
-                DrawText(testo, posSemeSpade.x-(textWidth/2.0f), posSemeSpade.y-(fontSize/2.0f), fontSize, WHITE);
-            }
-
-            // Se ci sono carte nei mazzi dei semi, le disegniamo
-            if (gs.topSemi[oro].val != 0) RENDER_DisegnaCarta(gs.topSemi[oro], posSemeOro, 0.0f);
-            if (gs.topSemi[bastoni].val != 0) RENDER_DisegnaCarta(gs.topSemi[bastoni], posSemeBastoni, 0.0f);
-            if (gs.topSemi[coppe].val != 0) RENDER_DisegnaCarta(gs.topSemi[coppe], posSemeCoppe, 0.0f);
-            if (gs.topSemi[spade].val != 0) RENDER_DisegnaCarta(gs.topSemi[spade], posSemeSpade, 0.0f);
-
-            // Qualche testo di aiuto
-            DrawText(TextFormat("Turno del giocatore: %d", gs.turno_giocatore), 500, 20, 20, LIGHTGRAY);
-            if (gs.tivittuG1>0 || gs.tivittuG2>0) {
-                const char* textTivittu = "Tivittu!";
-                int textTivittuWidth = MeasureText(textTivittu, 40);
-                DrawText(textTivittu, 600-(textTivittuWidth/2.0f), 380, 40, WHITE);
-            }
-        }
-        if (finePartita) {
-            int fontSize = 24, textWidth;
-            const char* textWin;
-            switch (vincitore) {
-                case 1: {
-                    textWin = "Giocatore 1 ha vinto!";
-                    break;
+                GuiSetStyle(BUTTON, BASE_COLOR_NORMAL, ColorToInt(RED));
+                GuiSetStyle(BUTTON, BASE_COLOR_FOCUSED, ColorToInt(MAROON)); // Colore al passaggio del mouse
+                GuiSetStyle(BUTTON, TEXT_COLOR_NORMAL, ColorToInt(WHITE));
+                char* text;
+                switch (language) {
+                    case ITA: {text = "Giocatore Singolo"; break;}
+                    case ENG: {text = "SinglePlayer"; break;}
+                    default: {text = "Giocatore Singolo"; break;}
                 }
-                case 2: {
-                    if (giocatoreSingolo == true)
-                        textWin = "Avversario ha vinto (Skill Issue Bro)";
+                if (GuiButton((Rectangle){ 450, 350, 300, 60 }, text)) {
+                    //Starts the game in single player
+                    gs = NewGame(&gs, 0);
+                    game_mode = MODE_SINGLEPLAYER;
+                    app_screen = SCREEN_PLAYING;
+                }
+
+                GuiSetStyle(BUTTON, BASE_COLOR_NORMAL, ColorToInt(YELLOW));
+                GuiSetStyle(BUTTON, BASE_COLOR_FOCUSED, ColorToInt(GOLD)); // Colore al passaggio del mouse
+                GuiSetStyle(BUTTON, TEXT_COLOR_NORMAL, ColorToInt(BLACK));
+                switch (language) {
+                    case ITA: {text = "Multigiocatore"; break;}
+                    case ENG: {text = "Multiplayer"; break;}
+                    default: {text = "Multigiocatore"; break;}
+                }
+                if (GuiButton((Rectangle){ 450, 430, 300, 60 }, text)) {
+                    //Starts the game in multiplayer
+                    gs = NewGame(&gs, 0);
+                    game_mode = MODE_MULTIPLAYER;
+                    app_screen = SCREEN_PLAYING;
+                }
+
+                GuiSetStyle(BUTTON, BASE_COLOR_NORMAL, ColorToInt(LIME));
+                GuiSetStyle(BUTTON, BASE_COLOR_FOCUSED, ColorToInt(DARKGREEN)); // Colore al passaggio del mouse
+                GuiSetStyle(BUTTON, TEXT_COLOR_NORMAL, ColorToInt(BLACK));
+                switch (language) {
+                    case ITA: {text = "Impostazioni"; break;}
+                    case ENG: {text = "Settings"; break;}
+                    default: {text = "Impostazioni"; break;}
+                }
+                if (GuiButton((Rectangle){ 450, 510, 300, 60 }, text)) {
+                    //Settings
+                    app_screen = SCREEN_SETTINGS;
+                }
+                break;
+            }
+            case SCREEN_PLAYING:{
+                // === DRAWING THE PLAYERS ===
+
+                for (int i =0;i<N_PLAYERS;i++) {
+
+                    //Drawing the drawing decks
+                    if (DECKcount(gs.players[i]->draw_deck) > 0) {
+                        RENDER_DrawBack(posDraw[i], 90.0f);
+                    }
+
+                    // Drawing the top cards of the accumulation decks
+                    RENDER_DrawCard(DECKtop(gs.players[i]->acc_deck), posAcc[i], 90.0f);
+
+
+                    if (gs.players[i]->topDraw.val!=0) {
+                        RENDER_DrawCard(gs.players[i]->topDraw, posDrawn[i], 0.0f);
+                    }
+                }
+
+                // --- DISEGNO MAZZI DEI SEMI (A sinistra) ---
+                char *suitsIta[N_SUITS] = {"Coppe", "Oro", "Bastoni", "Spade"};
+                char *suitsEng[N_SUITS] = {"Cups", "Coins", "Clubs", "Swords"};
+                int fontSize = 18, textWidth;
+                const char* testo;
+
+                for (int i=0;i<N_SUITS;i++) {
+                    DrawRectangleLines(posSuits[i].x - CARD_WIDTH/2.0f, posSuits[i].y - CARD_HEIGHT/2.0f,    CARD_WIDTH, CARD_HEIGHT, Fade(WHITE, 0.3f));
+                    //Placeholders in case there are no cards in the suits decks yet
+                    if (DECKcount(gs.suitsDeck[i])==0) {
+                        switch (language) {
+                            case ITA: {testo = suitsIta[i]; break;}
+                            case ENG: {testo = suitsEng[i]; break;}
+                            default: {testo = suitsIta[i]; break;}
+                        }
+                        textWidth = MeasureText(testo, fontSize);
+                        DrawText(testo, posSuits[i].x-(textWidth/2.0f), posSuits[i].y-(fontSize/2.0f), fontSize, WHITE);
+                    }
+                    //If the suits decks are not empty, we draw the top card
                     else
-                        textWin = "Giocatore 2 ha vinto!";
-                    break;
+                        RENDER_DrawCard(DECKtop(gs.suitsDeck[i]), posSuits[i], 0.0f);
                 }
-                default:
-                    textWin = "";
-            }
-            textWidth = MeasureText(textWin, fontSize);
-            DrawText(textWin, 600-(textWidth/2.0f), 100, fontSize, WHITE);
-            GuiSetStyle(DEFAULT, TEXT_SIZE,22);
 
-            GuiSetStyle(BUTTON, BASE_COLOR_NORMAL, ColorToInt(RED));
-            GuiSetStyle(BUTTON, BASE_COLOR_FOCUSED, ColorToInt(MAROON)); // Colore al passaggio del mouse
-            GuiSetStyle(BUTTON, TEXT_COLOR_NORMAL, ColorToInt(WHITE));
-            if (GuiButton((Rectangle){ 450, 350, 300, 60 }, "Torna al Menù")) {
-                inMenu = true;
-                inGioco = false;
-                giocatoreSingolo = false;
-                multiGiocatore = false;
-                finePartita = false;
-            }
 
-            GuiSetStyle(BUTTON, BASE_COLOR_NORMAL, ColorToInt(YELLOW));
-            GuiSetStyle(BUTTON, BASE_COLOR_FOCUSED, ColorToInt(GOLD)); // Colore al passaggio del mouse
-            GuiSetStyle(BUTTON, TEXT_COLOR_NORMAL, ColorToInt(BLACK));
-            if (GuiButton((Rectangle){ 450, 430, 300, 60 }, "Gioca ancora")) {
-                StatoGiocoFree(&gs);
-                gs = StatoGiocoInit();
-                fp = fopen("carte.txt", "r");
-                if (!fp) return 1;
-                    mazzo_generale = leggiMazzo(fp);
-                fclose(fp);
-                mescola(mazzo_generale);
-                while (DECKcount(mazzo_generale)!=0) {
-                    carta = pesca(mazzo_generale);
-                    push(gs.mazzo_pesca_g2, carta);
-                    carta = pesca(mazzo_generale);
-                    push(gs.mazzo_pesca_g1, carta);
+
+
+                // Qualche testo di aiuto
+                char *textTurn;
+                switch (language) {
+                    case ITA: {textTurn = "Turno del giocatore: %d"; break;}
+                    case ENG: {textTurn = "Player %d's turn"; break;}
+                    default: {textTurn = "Turno del giocatore: %d"; break;}
                 }
-                inMenu = false;
-                inGioco = true;
-                finePartita = false;
+                DrawText(TextFormat(textTurn, gs.player_turn+1), 500, 20, 20, LIGHTGRAY);
+                if (gs.players[0]->tivittu>0 || gs.players[1]->tivittu>0) {
+                    const char* textTivittu = "Tivittu!";
+                    int textTivittuWidth = MeasureText(textTivittu, 40);
+                    DrawText(textTivittu, 600-(textTivittuWidth/2.0f), 380, 40, WHITE);
+                }
+                break;
             }
+            case SCREEN_GAMEOVER: {
+                int fontSize = 24, textWidth;
+                const char* textWin;
+                switch (winner) {
+                    case 0: {
+                        switch (language) {
+                            case ITA: {textWin = "Giocatore 1 ha vinto!"; break;}
+                            case ENG: {textWin = "Player 1 won!"; break;}
+                            default: {textWin = "Giocatore 1 ha vinto!"; break;}
+                        }
+                        break;
+                    }
+                    case 1: {
+                        switch (language) {
+                            case ITA: {
+                                switch (game_mode) {
+                                    case MODE_SINGLEPLAYER: {textWin = "Avversario ha vinto! (Skill Issue bro, perdere contro il bot...)"; break;}
+                                    case MODE_MULTIPLAYER: {textWin = "Giocatore 2 ha vinto!"; break;}
+                                    default: break;
+                                }
+                                break;
+                            }
+                            case ENG: {
+                                switch (game_mode) {
+                                    case MODE_SINGLEPLAYER: {textWin = "The computer won! (Skill Issue bro, losing against a bot...)"; break;}
+                                    case MODE_MULTIPLAYER: {textWin = "Player 2 won!"; break;}
+                                    default: break;
+                                }
+                            }
+                        }
+                        break;
+                    }
+                    default: {
+                        textWin = "";
+                        break;
+                    }
+                }
+                textWidth = MeasureText(textWin, fontSize);
+                DrawText(textWin, 600-(textWidth/2.0f), 100, fontSize, WHITE);
+                GuiSetStyle(DEFAULT, TEXT_SIZE,22);
 
-            GuiSetStyle(BUTTON, BASE_COLOR_NORMAL, ColorToInt(LIME));
-            GuiSetStyle(BUTTON, BASE_COLOR_FOCUSED, ColorToInt(DARKGREEN)); // Colore al passaggio del mouse
-            GuiSetStyle(BUTTON, TEXT_COLOR_NORMAL, ColorToInt(BLACK));
-            if (GuiButton((Rectangle){ 450, 510, 300, 60 }, "Esci")) {
-                return 1;
+                GuiSetStyle(BUTTON, BASE_COLOR_NORMAL, ColorToInt(RED));
+                GuiSetStyle(BUTTON, BASE_COLOR_FOCUSED, ColorToInt(MAROON)); // Colore al passaggio del mouse
+                GuiSetStyle(BUTTON, TEXT_COLOR_NORMAL, ColorToInt(WHITE));
+                if (GuiButton((Rectangle){ 450, 350, 300, 60 }, "Torna al Menù")) {
+                    app_screen = SCREEN_MENU;
+                }
+
+                GuiSetStyle(BUTTON, BASE_COLOR_NORMAL, ColorToInt(YELLOW));
+                GuiSetStyle(BUTTON, BASE_COLOR_FOCUSED, ColorToInt(GOLD)); // Colore al passaggio del mouse
+                GuiSetStyle(BUTTON, TEXT_COLOR_NORMAL, ColorToInt(BLACK));
+                if (GuiButton((Rectangle){ 450, 430, 300, 60 }, "Gioca ancora")) {
+                    gs = NewGame(&gs, 0);
+                    app_screen = SCREEN_PLAYING;
+                }
+
+                GuiSetStyle(BUTTON, BASE_COLOR_NORMAL, ColorToInt(LIME));
+                GuiSetStyle(BUTTON, BASE_COLOR_FOCUSED, ColorToInt(DARKGREEN)); // Colore al passaggio del mouse
+                GuiSetStyle(BUTTON, TEXT_COLOR_NORMAL, ColorToInt(BLACK));
+                if (GuiButton((Rectangle){ 450, 510, 300, 60 }, "Esci")) {
+                    shouldExit = true;
+                }
+                break;
             }
+            case SCREEN_SETTINGS:{break;}
+            }
+                EndDrawing();
         }
-        EndDrawing();
-        }
-    // 4. Pulizia risorse
-    RENDER_Close();
-    DECKfree(mazzo_generale);
-    GameStateFree(&gs);
-    return 0;
-}
+        // 4. Pulizia risorse
+        RENDER_Close();
+        GameStateFree(&gs);
+        return 0;
+    }

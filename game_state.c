@@ -9,8 +9,11 @@ int compatibleAcc(Card card1, Card card2) {
     if (card1.val == 0 || card2.val == 0) return 0;
     return card1.val == card2.val-1 || card1.val == card2.val+1;
 }
-int compatibleSuit(Card card, Card top_seme) {
-    if (card.suit == top_seme.suit && card.val == top_seme.val+1)
+int compatibleSuit(Card card, Card top_suit) {
+    if (card.val==0)
+        return 0;
+    if (top_suit.val==0) return (card.val==1); //empty deck
+    if (card.suit == top_suit.suit && card.val == top_suit.val+1)
         return 1;
     return 0;
 }
@@ -29,6 +32,8 @@ GameState GameStateInit() {
 
     //Complete deck
     game_state.completeDeck = DECKinit();
+    fillDeck(game_state.completeDeck);
+    shuffle(game_state.completeDeck);
 
     game_state.player_turn=0;
 
@@ -38,7 +43,7 @@ GameState GameStateInit() {
     game_state.timerTivittu = 0.0f;
     return game_state;
 }
-void StatoGiocoFree(GameState *g) {
+void GameStateFree(GameState *g) {
     for (int i =0;i<N_PLAYERS;i++)
         PlayerFree(g->players[i]);
     for (int i=0;i<4;i++)
@@ -90,7 +95,19 @@ void manageHumanTurn(GameState *g, int idx, t_hitboxes HitBoxes) {
     }
     if (!p1->hasDrawn) {
         //Drawing
-        if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxDrawG1) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+        if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxDraw[idx]) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            //Checking for tivittu
+            Card accTop  = DECKtop(p1->acc_deck);
+            bool accPlayable = (accTop.val!=0) && (compatibleSuit(accTop, DECKtop(g->suitsDeck[accTop.suit])) ||
+                compatibleAcc(accTop, DECKtop(p2->acc_deck)));
+
+            //Even though the card on the accumulation deck was playable you drew, tivittu penalty
+            if (accPlayable) {
+                p1->tivittu = 3;
+                p1->tivittuPhase = 0;
+                g->timerTivittu = 0.0f;
+                return;
+            }
             // If drawing deck is empty but accumulation deck is not, reverse the deck
             if (DECKcount(p1->draw_deck) == 0 && DECKcount(p1->acc_deck) > 0) {
                 reverseDeck(p1->acc_deck, p1->draw_deck);
@@ -101,7 +118,7 @@ void manageHumanTurn(GameState *g, int idx, t_hitboxes HitBoxes) {
                 p1->hasDrawn=1;
             }
         }
-        else if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxAccG1) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+        else if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxAcc[idx]) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             if (DECKcount(p1->acc_deck) > 0) {
                 p1->topDraw = draw(p1->acc_deck);
                 p1->hasDrawn = 1;
@@ -111,145 +128,121 @@ void manageHumanTurn(GameState *g, int idx, t_hitboxes HitBoxes) {
     else {
         //Verifying which deck has priority to check for tivittu
         int choice = -1, i;
-        for (i=0;i<N_SUITS;i++) {
-            if (compatibleSuit(DECKtop(p1->acc_deck), DECKtop(g->suitsDeck[i])) || compatibleSuit(p1->topDraw, DECKtop(g->suitsDeck[i]))) {
-                choice = i;
-                break;
-            }
-        }
+        if (p1->topDraw.val!=0 &&
+            (compatibleSuit(p1->topDraw, DECKtop(g->suitsDeck[p1->topDraw.suit]))))
+            choice = p1->topDraw.suit;
 
-        if (choice <0 && (compatibleAcc(DECKtop(p1->acc_deck), DECKtop(p2->acc_deck)) || compatibleAcc(p1->topDraw, DECKtop(p2->acc_deck)))){
+        else if (compatibleAcc(p1->topDraw, DECKtop(p2->acc_deck)))
             choice = 4;
-        }
 
         bool moved = false; //if moved==true one extra turn is taken
 
         //Insert in opponent's accumulation deck
-        if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxAccG2) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+        if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxAcc[1-idx]) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             if (compatibleAcc(p1->topDraw, DECKtop(p2->acc_deck))) {
                 push(p2->acc_deck, p1->topDraw);
                 moved = true;
-                if (choice>=0 && choice<4) { //It had to be inserted in one of the suits decks
+                if (choice>=0 && choice<N_SUITS) { //It had to be inserted in one of the suits decks
                     p1->tivittu = 3;
+                    p1->tivittuPhase = 0;
+                    g->timerTivittu = 0.0f;
                 }
             }
         }
-        //Insert in bastoni (clubs) deck
-        else if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxesSuits[bastoni]) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            if (compatibleSuit(p1->topDraw, DECKtop(g->suitsDeck[bastoni]))) {
-                push(g->suitsDeck[bastoni], p1->topDraw);
-                moved = true;
-            }
-        }
-        //Insert in oro (coins) deck
-        else if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxesSuits[oro]) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            if (compatibleSuit(p1->topDraw, DECKtop(g->suitsDeck[oro]))) {
-                push(g->suitsDeck[oro], p1->topDraw);
-                moved = true;
-            }
-        }
-        //Insert in coppe (cups) deck
-        else if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxesSuits[coppe]) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            if (compatibleSuit(p1->topDraw, DECKtop(g->suitsDeck[coppe]))) {
-                push(g->suitsDeck[coppe], p1->topDraw);
-                moved = true;
-            }
-        }
-        //Insert in spade (swords) deck
-        else if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxesSuits[spade]) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            if (compatibleSuit(p1->topDraw, DECKtop(g->suitsDeck[spade]))) {
-                push(g->suitsDeck[spade], p1->topDraw);
+        //Insert only in the correct suits deck, don't check the other hitboxes
+        else if (p1->topDraw.val !=0 && CheckCollisionPointRec(mousePos, HitBoxes.hitboxesSuits[p1->topDraw.suit]) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            int s = p1->topDraw.suit;
+            if (compatibleSuit(p1->topDraw, DECKtop(g->suitsDeck[s]))) {
+                push(g->suitsDeck[s], p1->topDraw);
                 moved = true;
             }
         }
 
-        if (moved) {
-            p1->topDraw = BLANK_CARD;
-            p1->hasDrawn = 0;
-        }
-        //I can only insert in my own accumulation deck, my turn is finished
-        else if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxAccG1) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            push(p1->acc_deck, p1->topDraw);
-            p1->topDraw = BLANK_CARD;
-            p1->hasDrawn = 0;
-            if (choice>=0) { //Suits decks or opponent's accumulation deck had priority, tivittu penalty
-                p1->tivittu=3;
+            if (moved) {
+                p1->topDraw = BLANK_CARD;
+                p1->hasDrawn = 0;
             }
-            else
-                g->player_turn = 1-idx;
+            //I can only insert in my own accumulation deck, my turn is finished
+            else if (CheckCollisionPointRec(mousePos, HitBoxes.hitboxAcc[idx]) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+                push(p1->acc_deck, p1->topDraw);
+                p1->topDraw = BLANK_CARD;
+                p1->hasDrawn = 0;
+                if (choice>=0) { //Suits decks or opponent's accumulation deck had priority, tivittu penalty
+                    p1->tivittu=3;
+                    p1->tivittuPhase =0;
+                    g->timerTivittu = 0.0f;
+                }
+                else
+                    g->player_turn = 1-idx;
+            }
         }
     }
-}
 
-void manageHumanTurn(GameState *gs) {
+void manageComputerTurn(GameState *gs){
     int i;
-    int scelta; //memorizzo dove mettere la carta di accumulo se e' possibile utilizzarla, altrimenti devo pescare dal mazzo di pesca
+    int choice; //If I can use the card on top of the accumulation deck I memorize where I can insert it, otherwise I draw
+    Player cp = gs->players[1];
+    Player human = gs->players[0];
+    //PHASE 1: drawing phase
+    if (cp->hasDrawn==0) {
+        //Verifying if I can use the accumulation deck top card
+        Card topAcc = DECKtop(cp->acc_deck);
+        bool accPlayable = (topAcc.val!=0) && (compatibleSuit(topAcc, DECKtop(gs->suitsDeck[topAcc.suit])) ||
+        compatibleAcc(topAcc, DECKtop(human->acc_deck)));
 
-    //FASE 1: fase di pesca
-    if (gs->pescataG2==0) {
-        //Verifico se posso usare l'accumulo
-        scelta = -1;
-        for (i=0;i<4;i++) {
-            if (semeCompatibile(gs->topAccumuloG2, gs->topSemi[i])) {
-                scelta = i;
-                break;
-            }
-        }
-        //Se con la carta di accumulo posso fare push sui semi o sull'accumulo avversario la pesco
-        if (scelta>=0 || accumuloCompatibile(gs->topAccumuloG2, gs->topAccumuloG1)) {
-            gs->topPescataG2 = pesca(gs->mazzo_accumulo_g2);
-            if (DECKcount(gs->mazzo_accumulo_g2)>0)
-                gs->topAccumuloG2 = DECKtop(gs->mazzo_accumulo_g2);
-            else
-                gs->topAccumuloG2 = (Card){0,0};
-        }
-        //altrimenti pesco dal mazzo di pesca
+        if (accPlayable)
+            cp->topDraw = draw(cp->acc_deck);
+        //Otherwise I draw
         else {
-            if (DECKcount(gs->mazzo_pesca_g2)==0 && DECKcount(gs->mazzo_accumulo_g2)>0) {
-                giraMazzo(gs->mazzo_accumulo_g2, gs->mazzo_pesca_g2);
-                gs->topAccumuloG2 = (Card){0, 0};
-            }
+            if (DECKcount(cp->draw_deck)==0 && DECKcount(cp->acc_deck)>0)
+                reverseDeck(cp->acc_deck, cp->draw_deck);
 
-            if (DECKcount(gs->mazzo_pesca_g2)>0)
-                gs->topPescataG2 = pesca(gs->mazzo_pesca_g2);
+            if (DECKcount(cp->draw_deck)>0)
+                cp->topDraw = draw(cp->draw_deck);
         }
-        gs->pescataG2=1;
+        if (cp->topDraw.val!=0)
+            cp->hasDrawn = 1;
     }
-    //FASE 2: piazzo la carta
+    //PHASE 2: play the card
     else {
-        scelta = -1;
+        choice = -1;
 
-        // Cerca se può metterla in uno dei semi
-        for (i = 0; i < 4; i++) {
-            if (semeCompatibile(gs->topPescataG2, gs->topSemi[i])) {
-                scelta = i;
-                break;
-            }
+        // Look for the suits
+        if (cp->topDraw.val!=0 && compatibleSuit(cp->topDraw, DECKtop(gs->suitsDeck[cp->topDraw.suit])))
+            choice = cp->topDraw.suit;
+        else if (cp->topDraw.val!=0 && compatibleAcc(cp->topDraw, DECKtop(human->acc_deck))) {
+            choice = 4;
         }
 
-        if (scelta >= 0) {
-            push(gs->mazzi_seme[scelta], gs->topPescataG2);
-            gs->topSemi[scelta] = gs->topPescataG2;
-            gs->topPescataG2 = (Card){0, 0};
-            gs->pescataG2 = 0; // Ha piazzato, può ripescare! (Fase 1)
+        if (choice >= 0 && choice <N_SUITS) {
+            push(gs->suitsDeck[choice], cp->topDraw);
         }
-        else if (accumuloCompatibile(gs->topPescataG2, gs->topAccumuloG1)) {
-            push(gs->mazzo_accumulo_g1, gs->topPescataG2);
-            gs->topAccumuloG1 = gs->topPescataG2;
-            gs->topPescataG2 = (Card){0, 0};
-            gs->pescataG2 = 0; // Ha piazzato, può ripescare! (Fase 1)
+        else if (compatibleAcc(cp->topDraw, DECKtop(human->acc_deck))) {
+            push(human->acc_deck, cp->topDraw);
         }
         else {
-            // Non può fare nulla, la mette nel suo accumulo e PASSA IL TURNO
-            push(gs->mazzo_accumulo_g2, gs->topPescataG2);
-            gs->topAccumuloG2 = gs->topPescataG2;
-            gs->topPescataG2 = (Card){0, 0};
-            gs->pescataG2 = 0;
-            gs->turno_giocatore = 1; // Fine turno, tocca a te
+            //Can't do anything else, play it in its own accumulation deck and pass the turn
+            push(cp->acc_deck, cp->topDraw);
+            gs->player_turn = 0; // End of the computer's turn
         }
+        cp->topDraw = BLANK_CARD;
+        cp->hasDrawn = 0;
     }
 }
 
-GameState NuovaPartita() {
+GameState NewGame(GameState *g, int starting_idx) {
+    if (g!=NULL)
+        GameStateFree(g);
+    GameState new_g = GameStateInit();
 
+    //Dealing the cards
+    Card card;
+    while (DECKcount(new_g.completeDeck)>0) {
+        card = draw(new_g.completeDeck);
+        push(new_g.players[starting_idx]->draw_deck, card);
+        card = draw(new_g.completeDeck);
+        push(new_g.players[1-starting_idx]->draw_deck, card);
+    }
+    new_g.player_turn = starting_idx;
+    return new_g;
 }
